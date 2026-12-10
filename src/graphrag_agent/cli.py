@@ -59,7 +59,7 @@ def _build(args: argparse.Namespace) -> int:
         f"{agent.kg.num_edges()} relations -> {args.graph}"
     )
     if not agent.llm.available:
-        print("(offline heuristic extractor — set OPENAI_API_KEY for richer extraction)")
+        print("(offline heuristic extractor — set OPENAI_API_KEY or GRAPHRAG_LLM for richer extraction)")
     return 0
 
 
@@ -169,13 +169,11 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("build", help="build a knowledge graph from documents")
     b.add_argument("paths", nargs="+", help="document paths")
     b.add_argument("--graph", default=DEFAULT_GRAPH)
-    b.add_argument("--llm", action="store_true", help="(uses OPENAI_API_KEY if set)")
     b.set_defaults(func=_build)
 
     a = sub.add_parser("ask", help="ask the graph a question")
     a.add_argument("question")
     a.add_argument("--graph", default=DEFAULT_GRAPH)
-    a.add_argument("--llm", action="store_true")
     a.set_defaults(func=_ask)
 
     c = sub.add_parser("chat", help="interactive REPL over the graph")

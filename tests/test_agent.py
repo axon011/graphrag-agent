@@ -17,7 +17,8 @@ def test_query_unknown_entity():
     agent = GraphRAGAgent()
     agent.build_texts(["Perinet uses MQTT."])
     ans = agent.query("What is the capital of France?")
-    assert "couldn't link" in ans.text.lower() or ans.text
+    assert "couldn't link" in ans.text.lower()
+    assert ans.citations == []
 
 
 def test_roundtrip_graph(tmp_path):
