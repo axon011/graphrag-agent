@@ -2,7 +2,7 @@
 
 Build a **knowledge graph** from your documents, then answer questions by **traversing the graph** instead of just stuffing chunks into a prompt. Entities and relations are extracted with an LLM, stored as a graph, and at query time the agent finds the relevant entities, expands their neighbourhood, and answers from that subgraph — with citations back to the source.
 
-Plain vector RAG retrieves *passages*. GraphRAG retrieves *structure* — so it can answer multi-hop questions ("how is X connected to Y?") that flat retrieval misses.
+Plain vector RAG retrieves *passages*. GraphRAG retrieves *structure*, which is meant to help with multi-hop questions ("how is X connected to Y?"). That advantage is the design goal: it has **not been measured** against a flat-RAG baseline yet (see Limitations).
 
 ```
 docs ──▶ chunk ──▶ extract (entities + relations) ──▶ knowledge graph
@@ -12,7 +12,7 @@ question ──▶ link to entities ──▶ k-hop subgraph ──▶ grounded 
 
 ## Why it exists
 
-Most RAG systems flatten everything into a pile of text chunks and hope the embedding similarity surfaces the right ones. That breaks down the moment a question spans more than one document or needs a *relationship* ("which products use the component that the recalled supplier shipped?"). A knowledge graph keeps the relationships explicit, so the retrieval step can actually follow them.
+Most RAG systems flatten everything into a pile of text chunks and hope the embedding similarity surfaces the right ones. That breaks down the moment a question spans more than one document or needs a *relationship* ("which products use the component that the recalled supplier shipped?"). A knowledge graph keeps the relationships explicit, so the retrieval step can follow them. Whether that beats flat retrieval on real questions is not shown by this repo yet.
 
 This project is a small, readable implementation of that idea — the pieces you'd actually build, without a heavyweight framework.
 
@@ -21,25 +21,30 @@ This project is a small, readable implementation of that idea — the pieces you
 - **LLM entity + relation extraction** with structured (Pydantic-validated) output
 - **Knowledge graph** over the corpus (`networkx`), deduplicated and typed
 - **Graph-augmented retrieval** — entity linking → k-hop expansion → subgraph context
-- **Grounded answers** with citations to the entities, relations and source chunks used
-- **Offline fallback** — runs end to end with a heuristic extractor when no API key is set, so the demo and tests work out of the box
+- **Answers with a citation list**: the entities, relations and source chunks that were retrieved for the question (not a check of what the answer actually used)
+- **Offline fallback**: with `GRAPHRAG_LLM=off` (or no API key and no `codex`/`claude`/`gemini` CLI on PATH) it runs end to end with a heuristic extractor, so the demo and tests work without a key
 - **Provider-agnostic** LLM client (any OpenAI-compatible endpoint)
 - Typed, tested, containerised, CI on every push
 
 ## Quickstart
 
 ```bash
-pip install -r requirements.txt
+pip install -e .
 
-# runs offline (heuristic extractor) — no key needed
-python -m graphrag_agent.cli build examples/sample.txt
-python -m graphrag_agent.cli ask "How is Perinet connected to MQTT?"
+# offline: GRAPHRAG_LLM=off forces the heuristic extractor, no key and no CLI needed
+export GRAPHRAG_LLM=off
+graphrag-agent build examples/sample.txt
+graphrag-agent ask "How is Perinet connected to MQTT?"
 
-# with a real LLM (better extraction + answers)
+# with a real LLM (better extraction + answers): the provider is picked by GRAPHRAG_LLM
+# (default "auto": API key first, then a codex / claude / gemini CLI found on PATH)
+export GRAPHRAG_LLM=auto
 export OPENAI_API_KEY=sk-...
-python -m graphrag_agent.cli build examples/sample.txt --llm
-python -m graphrag_agent.cli ask "How is Perinet connected to MQTT?" --llm
+graphrag-agent build examples/sample.txt
+graphrag-agent ask "How is Perinet connected to MQTT?"
 ```
+
+`python -m graphrag_agent.cli ...` works too after the editable install.
 
 Or from Python:
 
@@ -61,7 +66,7 @@ for c in answer.citations:
 3. **Build** — entities become graph nodes, relations become typed edges, each carrying the chunk it came from as evidence.
 4. **Link** — a question is mapped to the entities it mentions (exact + fuzzy match against the graph).
 5. **Expand** — the agent takes those seed entities and pulls their k-hop neighbourhood.
-6. **Answer** — the subgraph (as triples) plus the underlying chunks become the context; the LLM answers and is asked to cite the entities/relations it used.
+6. **Answer** — the subgraph (as triples) plus the underlying chunks become the context and the LLM answers from it. The citation list is the retrieved set (seed entities, up to 8 relations, evidence chunks); the LLM is not asked which of them it used.
 
 ## Architecture
 
@@ -93,8 +98,8 @@ The agent is provider-pluggable via `GRAPHRAG_LLM` (default `auto`):
 can run rich extraction from a local CLI subscription without any API key:
 
 ```bash
-GRAPHRAG_LLM=codex python -m graphrag_agent.cli build docs/notes.md
-GRAPHRAG_LLM=codex python -m graphrag_agent.cli ask "How is X connected to Y?"
+GRAPHRAG_LLM=codex graphrag-agent build docs/notes.md
+GRAPHRAG_LLM=codex graphrag-agent ask "How is X connected to Y?"
 ```
 
 ## Configuration
@@ -110,7 +115,7 @@ GRAPHRAG_LLM=codex python -m graphrag_agent.cli ask "How is X connected to Y?"
 
 ## Limitations
 
-- **The multi-hop advantage is unmeasured.** No eval in this repo compares it with plain vector RAG. Answering questions that flat retrieval misses is the design goal, not a measured result.
+- **The comparison with flat RAG is not measured yet.** No eval in this repo compares it with plain vector RAG. Answering questions that flat retrieval misses is the design goal, not a measured result.
 - **Entity linking is string matching.** `KnowledgeGraph.find` looks for entity names as substrings of the question, then falls back to word overlap. Paraphrases and synonyms miss. Short names match inside longer words, so an entity called "Go" matches "good".
 - **Entities merge by exact name only.** Ids are slugs of the name, so "OpenAI" and "OpenAI Inc." become two nodes. There is no alias resolution.
 - **Bad LLM output falls back silently.** If the LLM call or its JSON fails for a chunk, that chunk goes through the heuristic extractor without a warning: capitalised phrases linked by `co_occurs_with`. One graph can mix both kinds of edge.
@@ -122,6 +127,7 @@ GRAPHRAG_LLM=codex python -m graphrag_agent.cli ask "How is X connected to Y?"
 ## Tests
 
 ```bash
+pip install -e . pytest
 pytest -q          # runs fully offline
 ```
 

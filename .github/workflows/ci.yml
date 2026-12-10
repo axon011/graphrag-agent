@@ -16,11 +16,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -r requirements.txt
+      - run: pip install -e . pytest
       - run: pytest -q
       - name: Smoke test (offline end-to-end)
         run: |
-          python -m graphrag_agent.cli build examples/sample.txt --graph /tmp/kg.json
-          python -m graphrag_agent.cli ask "How is MessageSense connected to MQTT?" --graph /tmp/kg.json
+          graphrag-agent build examples/sample.txt --graph /tmp/kg.json
+          graphrag-agent ask "How is MessageSense connected to MQTT?" --graph /tmp/kg.json
         env:
-          PYTHONPATH: src
+          GRAPHRAG_LLM: "off"
